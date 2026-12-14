@@ -1,1 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="124" height="124" x="2" y="2" fill="#363d52" stroke="#212532" stroke-width="4" rx="14"/><g fill="#fff" transform="translate(12.322 12.322)scale(.101)"><path d="M105 673v33q407 354 814 0v-33z"/><path fill="#478cbf" d="m105 673 152 14q12 1 15 14l4 67 132 10 8-61q2-11 15-15h162q13 4 15 15l8 61 132-10 4-67q3-13 15-14l152-14V427q30-39 56-81-35-59-83-108-43 20-82 47-40-37-88-64 7-51 8-102-59-28-123-42-26 43-46 89-49-7-98 0-20-46-46-89-64 14-123 42 1 51 8 102-48 27-88 64-39-27-82-47-48 49-83 108 26 42 56 81zm0 33v39c0 276 813 276 814 0v-39l-134 12-5 69q-2 10-14 13l-162 11q-12 0-16-11l-10-65H446l-10 65q-4 11-16 11l-162-11q-12-3-14-13l-5-69z"/><path d="M483 600c0 34 58 34 58 0v-86c0-34-58-34-58 0z"/><circle cx="725" cy="526" r="90"/><circle cx="299" cy="526" r="90"/></g><g fill="#414042" transform="translate(12.322 12.322)scale(.101)"><circle cx="307" cy="532" r="60"/><circle cx="717" cy="532" r="60"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5aa9f0"/>
+      <stop offset="1" stop-color="#2a56a8"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="head" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dbe6f5"/>
+    </linearGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f2f4d"/>
+      <stop offset="1" stop-color="#14203a"/>
+    </linearGradient>
+    <radialGradient id="eye" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#e9fffd"/>
+      <stop offset="0.45" stop-color="#7ef5e6"/>
+      <stop offset="1" stop-color="#2fc4d6"/>
+    </radialGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="240" rx="112" fill="url(#shine)"/>
+  <!-- antenna -->
+  <rect x="246" y="104" width="20" height="62" rx="10" fill="#dbe6f5"/>
+  <circle cx="256" cy="98" r="26" fill="#ffc35a"/>
+  <circle cx="248" cy="90" r="8" fill="#fff3d6"/>
+  <!-- ears -->
+  <rect x="88" y="250" width="40" height="92" rx="20" fill="#c9d8ee"/>
+  <rect x="384" y="250" width="40" height="92" rx="20" fill="#c9d8ee"/>
+  <!-- head -->
+  <rect x="112" y="160" width="288" height="252" rx="84" fill="url(#head)"/>
+  <!-- visor -->
+  <rect x="148" y="210" width="216" height="140" rx="62" fill="url(#visor)"/>
+  <!-- eyes -->
+  <ellipse cx="208" cy="276" rx="25" ry="31" fill="url(#eye)"/>
+  <ellipse cx="304" cy="276" rx="25" ry="31" fill="url(#eye)"/>
+  <!-- smile -->
+  <path d="M228 322 Q256 340 284 322" fill="none" stroke="#7ef5e6" stroke-width="10" stroke-linecap="round"/>
+  <!-- sparkle -->
+  <path d="M410 108 C414 132 420 138 444 142 C420 146 414 152 410 176 C406 152 400 146 376 142 C400 138 406 132 410 108 Z" fill="#ffffff"/>
+</svg>

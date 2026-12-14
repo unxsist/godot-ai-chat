@@ -2,32 +2,74 @@
 class_name AiCopilotPlugin
 extends EditorPlugin
 
+const ContextMenu := preload("res://addons/ai_copilot/ui/context_menu.gd")
+
 var _panel: AiCopilotChatPanel = null
+var _dock: Control = null # EditorDock on Godot 4.6+
+var _menus: Array = []
 
 func _enter_tree() -> void:
-	_ensure_user_dir()
-	add_autoload_singleton("AiCopilot", "res://addons/ai_copilot/api.gd")
+	_remove_legacy_autoload()
+	Engine.set_meta("AiCopilotUndoRedo", get_undo_redo())
 	_panel = preload("res://addons/ai_copilot/ui/chat_panel.tscn").instantiate()
-	# Name must be set BEFORE add_control_to_dock — the dock tab caption is taken
-	# from the control's name at insertion time (otherwise it shows "ChatPanel").
 	_panel.name = "AI Copilot"
-	add_control_to_dock(EditorPlugin.DOCK_SLOT_RIGHT_BR, _panel)
-	print("[ai_copilot] plugin enter_tree v%s" % AiCopilotConst.PLUGIN_VERSION)
+	if ClassDB.class_exists("EditorDock") and has_method("add_dock"):
+		_dock = ClassDB.instantiate("EditorDock")
+		_dock.name = "AICopilotDock"
+		_dock.set("title", "AI Copilot")
+		_dock.set("layout_key", "ai_copilot")
+		_dock.set("default_slot", EditorPlugin.DOCK_SLOT_RIGHT_BR)
+		var icon := AiCopilotPalette.plugin_glyph()
+		if icon:
+			_dock.set("dock_icon", icon)
+		_dock.add_child(_panel)
+		_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		call("add_dock", _dock)
+	else:
+		add_control_to_dock(EditorPlugin.DOCK_SLOT_RIGHT_BR, _panel)
+	_panel.attention_needed.connect(show_panel)
+	if ClassDB.class_exists("EditorContextMenuPlugin") and has_method("add_context_menu_plugin"):
+		for slot in [ContextMenu.SLOT_CODE, ContextMenu.SLOT_FILES, ContextMenu.SLOT_NODES]:
+			var m = ContextMenu.new()
+			m.slot = slot
+			m.plugin = self
+			call("add_context_menu_plugin", slot, m)
+			_menus.append(m)
 
 func _exit_tree() -> void:
-	if _panel:
+	for m in _menus:
+		if has_method("remove_context_menu_plugin"):
+			call("remove_context_menu_plugin", m)
+	_menus.clear()
+	if _dock:
+		call("remove_dock", _dock)
+		_dock.queue_free()
+		_dock = null
+	elif _panel:
 		remove_control_from_docks(_panel)
+	if _panel:
 		_panel.queue_free()
 		_panel = null
-	remove_autoload_singleton("AiCopilot")
-	print("[ai_copilot] plugin exit_tree")
+	if Engine.has_meta("AiCopilotUndoRedo"):
+		Engine.remove_meta("AiCopilotUndoRedo")
 
-func _ensure_user_dir() -> void:
-	var d := DirAccess.open("user://")
-	if d == null:
-		push_error("[ai_copilot] cannot open user://")
+func get_panel() -> AiCopilotChatPanel:
+	return _panel
+
+# Bring the AI Copilot tab to the front.
+func show_panel() -> void:
+	if _dock and _dock.has_method("make_visible"):
+		_dock.call("make_visible")
 		return
-	if not d.dir_exists("ai_copilot"):
-		var err := d.make_dir_recursive("ai_copilot")
-		if err != OK:
-			push_error("[ai_copilot] cannot create user://ai_copilot (%d)" % err)
+	var parent: Node = _panel.get_parent() if _panel else null
+	if parent is TabContainer:
+		var tc := parent as TabContainer
+		tc.current_tab = tc.get_tab_idx_from_control(_panel)
+
+# 1.0.x registered an autoload in the user's project (which also ran inside
+# their game). It's no longer needed; remove it.
+func _remove_legacy_autoload() -> void:
+	if ProjectSettings.has_setting("autoload/AiCopilot"):
+		var v := String(ProjectSettings.get_setting("autoload/AiCopilot"))
+		if v.contains("addons/ai_copilot/"):
+			remove_autoload_singleton("AiCopilot")
