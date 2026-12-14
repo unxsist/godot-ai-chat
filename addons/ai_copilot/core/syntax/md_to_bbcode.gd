@@ -1,143 +1,148 @@
+@tool
 class_name AiCopilotMDToBBCode
 extends RefCounted
 
-# Render markdown to a single bbcode string for LIVE streaming. Applies the same
-# block + inline rules as convert_segments, but produces one bbcode string
-# (code fences become inline [code] blocks) so it can be set on a RichTextLabel
-# on every streamed token. Handles a still-open code fence at the end.
-static func render_stream(md: String) -> String:
-	var lines := md.split("\n")
+# Markdown -> RichTextLabel bbcode. Block rules (headings, quotes, lists with
+# proper hanging indents) live in _Blocks so streaming and final rendering
+# look identical.
+
+class _Blocks:
+	extends RefCounted
 	var out := PackedStringArray()
-	var i := 0
-	var in_code := false
-	var code_buf := PackedStringArray()
-	while i < lines.size():
-		var line := lines[i]
+	var lists: Array = []          # open list tags, outermost first ("ul"/"ol")
+	var pending_blank := false     # a blank line seen while a list is open
+
+	func add(line: String) -> void:
 		var stripped := line.strip_edges()
-		if stripped.begins_with("```"):
-			if in_code:
-				# closing fence: flush the code block
-				out.append("[code]%s[/code]" % _escape_bb("\n".join(code_buf)))
-				code_buf = PackedStringArray()
-				in_code = false
+		if stripped == "":
+			if lists.is_empty():
+				out.append("")
 			else:
-				in_code = true
-			i += 1
-			continue
-		if in_code:
-			code_buf.append(line)
-			i += 1
-			continue
-		if stripped.begins_with("### "):
-			out.append("[b][color=#9aa]%s[/color][/b]" % _escape_bb(stripped.substr(4)))
-		elif stripped.begins_with("## "):
-			out.append("[b]%s[/b]" % _escape_bb(stripped.substr(3)))
-		elif stripped.begins_with("# "):
-			out.append("[b]%s[/b]" % _escape_bb(stripped.substr(2)))
-		elif stripped == "---" or stripped == "***":
-			out.append("[color=#555]────────[/color]")
-		elif stripped.begins_with("> "):
-			out.append("[color=#99a]▏ %s[/color]" % _inline_format(stripped.substr(2)))
-		elif stripped.begins_with("- ") or stripped.begins_with("* "):
-			out.append("  • %s" % _inline_format(stripped.substr(2)))
-		elif _is_ordered_item(stripped):
-			var dot := stripped.find(". ")
-			out.append("  %s. %s" % [stripped.substr(0, dot), _inline_format(stripped.substr(dot + 2))])
-		else:
-			out.append(_inline_format(line))
-		i += 1
-	# an unterminated code fence still streaming: show what we have so far
-	if in_code and code_buf.size() > 0:
-		out.append("[code]%s[/code]" % _escape_bb("\n".join(code_buf)))
-	return "\n".join(out)
+				pending_blank = true  # loose list: only a non-item line ends it
+			return
+		var item := AiCopilotMDToBBCode._list_item(line)
+		if item.is_empty():
+			var blank := pending_blank
+			close_lists()
+			if blank:
+				out.append("")
+			out.append(AiCopilotMDToBBCode._block(stripped))
+			return
+		pending_blank = false
+		var level := mini(int(item.level), lists.size())
+		var opened := ""
+		# Close deeper lists (closers go on the previous line, so no empty
+		# paragraph — which would render as an empty bullet — is left behind).
+		while lists.size() > level + 1:
+			_close_last()
+		# Numbered items are one-item lists whose bullet is the model's own
+		# number, so "1." … code block … "2." keeps counting correctly.
+		if lists.size() == level + 1 and (lists[level] != item.tag or item.tag == "ol"):
+			_close_last()
+		while lists.size() < level + 1:
+			lists.append(item.tag)
+			opened += "[ul bullet=•]" if item.tag == "ul" or lists.size() < level + 1 else "[ul bullet=%s.]" % item.num
+		out.append(opened + AiCopilotMDToBBCode._inline_format(item.text))
 
-static func convert(md: String) -> Dictionary:
+	func _close_last() -> void:
+		lists.pop_back()
+		if out.is_empty():
+			out.append("")
+		out[out.size() - 1] += "[/ul]"
+
+	func close_lists() -> void:
+		while not lists.is_empty():
+			_close_last()
+		pending_blank = false
+
+	func take() -> String:
+		close_lists()
+		var t := "\n".join(out)
+		out.clear()
+		return t
+
+# Render markdown to a single bbcode string for LIVE streaming: code fences
+# become inline [code] blocks, and a still-open fence shows what has arrived.
+static func render_stream(md: String) -> String:
+	var b := _Blocks.new()
 	var lines := md.split("\n")
-	var bb := PackedStringArray()
-	var code_blocks := []
 	var i := 0
 	while i < lines.size():
-		var line := lines[i]
-		var stripped := line.strip_edges()
+		var stripped := lines[i].strip_edges()
 		if stripped.begins_with("```"):
-			var lang := stripped.substr(3).strip_edges()
-			var buf := PackedStringArray()
+			b.close_lists()
+			var code := PackedStringArray()
 			i += 1
 			while i < lines.size() and not lines[i].strip_edges().begins_with("```"):
-				buf.append(lines[i])
+				code.append(lines[i])
 				i += 1
 			i += 1
-			var placeholder := "\n\n"
-			code_blocks.append({"lang": lang, "code": "\n".join(buf)})
-			bb.append(placeholder)
+			b.out.append("[code]%s[/code]" % _escape_bb("\n".join(code)))
 			continue
-		if stripped.begins_with("### "):
-			bb.append("[b][color=gray]%s[/color][/b]" % _escape_bb(stripped.substr(4)))
-		elif stripped.begins_with("## "):
-			bb.append("[b]%s[/b]" % _escape_bb(stripped.substr(3)))
-		elif stripped.begins_with("# "):
-			bb.append("[b]%s[/b]" % _escape_bb(stripped.substr(2)))
-		elif stripped == "---" or stripped == "***":
-			bb.append("[color=gray]---")
-		elif stripped.begins_with("> "):
-			bb.append("[color=gray]| %s[/color]" % _inline_format(stripped.substr(2)))
-		elif stripped.begins_with("- ") or stripped.begins_with("* "):
-			bb.append("  * %s" % _inline_format(stripped.substr(2)))
-		elif stripped == "":
-			bb.append("")
-		else:
-			bb.append(_inline_format(stripped))
+		b.add(lines[i])
 		i += 1
-	return {"text": "\n".join(bb), "code_blocks": code_blocks}
+	return b.take().strip_edges()
 
-# Returns ordered segments: [{type:"text", bbcode:String} | {type:"code", lang:String, code:String}]
+# Split markdown into [{type:"text", bbcode}, {type:"code", lang, code}] so
+# code blocks can get their own widget (highlighting, Copy button).
 static func convert_segments(md: String) -> Array:
-	var lines := md.split("\n")
 	var segments: Array = []
-	var buf := PackedStringArray()
+	var b := _Blocks.new()
+	var lines := md.split("\n")
 	var i := 0
-	var flush_text := func():
-		if buf.size() > 0:
-			var joined := "\n".join(buf).strip_edges()
-			if joined != "":
-				segments.append({"type": "text", "bbcode": "\n".join(buf)})
-			buf.clear()
+	var flush := func():
+		var t: String = b.take().strip_edges()
+		if t != "":
+			segments.append({"type": "text", "bbcode": t})
 	while i < lines.size():
-		var line := lines[i]
-		var stripped := line.strip_edges()
+		var stripped := lines[i].strip_edges()
 		if stripped.begins_with("```"):
-			flush_text.call()
+			flush.call()
 			var lang := stripped.substr(3).strip_edges()
-			var cbuf := PackedStringArray()
+			var code := PackedStringArray()
 			i += 1
 			while i < lines.size() and not lines[i].strip_edges().begins_with("```"):
-				cbuf.append(lines[i])
+				code.append(lines[i])
 				i += 1
 			i += 1
-			segments.append({"type": "code", "lang": lang, "code": "\n".join(cbuf)})
+			segments.append({"type": "code", "lang": lang, "code": "\n".join(code)})
 			continue
-		if stripped.begins_with("### "):
-			buf.append("[b][color=#9aa]%s[/color][/b]" % _escape_bb(stripped.substr(4)))
-		elif stripped.begins_with("## "):
-			buf.append("[b]%s[/b]" % _escape_bb(stripped.substr(3)))
-		elif stripped.begins_with("# "):
-			buf.append("[b]%s[/b]" % _escape_bb(stripped.substr(2)))
-		elif stripped == "---" or stripped == "***":
-			buf.append("[color=#555]────────[/color]")
-		elif stripped.begins_with("> "):
-			buf.append("[color=#99a]▏ %s[/color]" % _inline_format(stripped.substr(2)))
-		elif stripped.begins_with("- ") or stripped.begins_with("* "):
-			buf.append("  • %s" % _inline_format(stripped.substr(2)))
-		elif _is_ordered_item(stripped):
-			var dot := stripped.find(". ")
-			buf.append("  %s. %s" % [stripped.substr(0, dot), _inline_format(stripped.substr(dot + 2))])
-		elif stripped == "":
-			buf.append("")
-		else:
-			buf.append(_inline_format(stripped))
+		b.add(lines[i])
 		i += 1
-	flush_text.call()
+	flush.call()
 	return segments
+
+# {level, tag, text} for "- x", "* x", "+ x", "1. x" (indent = nesting), else {}.
+static func _list_item(line: String) -> Dictionary:
+	var indent := 0
+	var k := 0
+	while k < line.length() and (line[k] == " " or line[k] == "\t"):
+		indent += 4 if line[k] == "\t" else 1
+		k += 1
+	var s := line.substr(k)
+	var level := indent / 2
+	if s.begins_with("- ") or s.begins_with("* ") or s.begins_with("+ "):
+		if s.strip_edges() == "* * *" or s.strip_edges() == "- - -":
+			return {}
+		return {"level": level, "tag": "ul", "text": s.substr(2).strip_edges()}
+	if _is_ordered_item(s):
+		var dot := s.find(". ")
+		return {"level": level, "tag": "ol", "num": s.substr(0, dot), "text": s.substr(dot + 2).strip_edges()}
+	return {}
+
+# One non-list markdown line (already stripped) -> bbcode.
+static func _block(stripped: String) -> String:
+	if stripped.begins_with("### ") or stripped.begins_with("#### "):
+		return "[b][color=%s]%s[/color][/b]" % [_dim(), _inline_format(stripped.substr(stripped.find(" ") + 1))]
+	if stripped.begins_with("## "):
+		return "[b]%s[/b]" % _inline_format(stripped.substr(3))
+	if stripped.begins_with("# "):
+		return "[font_size=%d][b]%s[/b][/font_size]" % [AiCopilotUI.fs_body() + 2, _inline_format(stripped.substr(2))]
+	if stripped == "---" or stripped == "***" or stripped == "___":
+		return "[color=%s]────────[/color]" % _faint()
+	if stripped.begins_with(">"):
+		return "[color=%s]▏ %s[/color]" % [_dim(), _inline_format(stripped.substr(1).strip_edges())]
+	return _inline_format(stripped)
 
 # True for "1. text", "23. text", etc.
 static func _is_ordered_item(s: String) -> bool:
@@ -217,6 +222,12 @@ static func _find_italic_close(s: String, from: int, marker: String) -> int:
 			return j
 		j += 1
 	return -1
+
+static func _dim() -> String:
+	return AiCopilotPalette.hex(AiCopilotPalette.text_dim())
+
+static func _faint() -> String:
+	return AiCopilotPalette.hex(AiCopilotPalette.text_faint())
 
 static func _escape_bb(s: String) -> String:
 	return s.replace("[", "[lb]")

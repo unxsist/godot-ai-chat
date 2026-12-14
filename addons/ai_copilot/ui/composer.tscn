@@ -2,12 +2,5 @@
 
 [ext_resource type="Script" path="res://addons/ai_copilot/ui/composer.gd" id="1_cm"]
 
-[node name="Composer" type="Control"]
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="Composer" type="PanelContainer"]
 script = ExtResource("1_cm")
